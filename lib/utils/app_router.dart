@@ -26,9 +26,9 @@ final GoRouter appRouter = GoRouter(
     final path = state.uri.path.replaceAll('_', '-');
 
     final bool isStudentLoggedIn = session.studentId != null && session.studentId!.isNotEmpty && session.role == 'student';
-    final bool isCounselorLoggedIn = session.counselorId != null && session.role == 'guidance_counselor';
+    final bool isCounselorLoggedIn = (session.counselorId != null && session.role == 'guidance_counselor') || session.adminId != null;
     final bool isPsychometricianLoggedIn = session.counselorId != null && session.role == 'psychometrician';
-    final bool isAdminLoggedIn = session.adminId != null && (session.role == 'admin' || session.role == 'super_admin');
+    final bool isAdminLoggedIn = session.adminId != null;
     final bool isAuthenticated = isStudentLoggedIn || isCounselorLoggedIn || isPsychometricianLoggedIn || isAdminLoggedIn;
 
     final bool isPublicRoute = path == '/login' ||
@@ -62,6 +62,7 @@ final GoRouter appRouter = GoRouter(
 
     if (isAuthenticated && isAuthLandingRoute) {
       if (isStudentLoggedIn) return '/student/dashboard';
+      if (isAdminLoggedIn && session.role != 'guidance_counselor') return '/admin/dashboard';
       if (isPsychometricianLoggedIn) return '/psychometrician/dashboard';
       if (isCounselorLoggedIn) return '/guidance-counselor/dashboard';
       if (isAdminLoggedIn) return '/admin/dashboard';
@@ -99,10 +100,9 @@ final GoRouter appRouter = GoRouter(
 
     // 5. Guidance Counselor Route Protections
     if (path.startsWith('/guidance-counselor/')) {
-      if (!isCounselorLoggedIn) {
+      if (!isCounselorLoggedIn && !isAdminLoggedIn) {
         if (isStudentLoggedIn) return '/student/dashboard';
         if (isPsychometricianLoggedIn) return '/psychometrician/dashboard';
-        if (isAdminLoggedIn) return '/admin/dashboard';
         return '/staff/login';
       }
     }

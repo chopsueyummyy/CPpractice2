@@ -145,6 +145,8 @@ class _LoginScreenState extends State<LoginScreen> {
             'firstName':   data['firstName'],
             'lastName':    data['lastName'],
             'role':        data['role'],
+            'adminId':     data['adminId'],
+            'roleId':      data['roleId'],
           });
           final returnedRole = (data['role'] ?? '').toString();
           if (returnedRole == 'super_admin' || returnedRole == 'admin') {

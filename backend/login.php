@@ -198,6 +198,62 @@ try {
                 echo json_encode(["status" => "error", "message" => "Invalid credentials (password mismatch)"]);
             }
         } else {
+            // Dual-Role Support: Check if account is a Guidance Head / Administrator
+            $adminStmt = $conn->prepare("SELECT AdminID, FirstName, LastName, Password, IsBlocked, RoleID FROM admins WHERE Email = ? LIMIT 1");
+            if ($adminStmt) {
+                $adminStmt->bind_param("s", $email);
+                $adminStmt->execute();
+                $adminResult = $adminStmt->get_result();
+
+                if ($adminResult->num_rows === 1) {
+                    $adminUser = $adminResult->fetch_assoc();
+                    if (isset($adminUser['IsBlocked']) && (int) $adminUser['IsBlocked'] === 1) {
+                        die(json_encode(["status" => "error", "message" => "Account suspended by Super Admin."]));
+                    }
+                    if (password_verify($password, $adminUser['Password'])) {
+                        $clearLoginAttempts($conn, $email, $ip_address);
+
+                        // Ensure a linked counselor record exists for this Guidance Head (satisfying foreign keys)
+                        $linkedCounselorId = null;
+                        $cByEmail = $conn->prepare("SELECT CounselorID FROM counselors WHERE Email = ?");
+                        if ($cByEmail) {
+                            $cByEmail->bind_param("s", $adminUser['Email']);
+                            $cByEmail->execute();
+                            $cEmailRow = $cByEmail->get_result()->fetch_assoc();
+                            $cByEmail->close();
+                            if ($cEmailRow) {
+                                $linkedCounselorId = (int)$cEmailRow['CounselorID'];
+                            } else {
+                                $insC = $conn->prepare("INSERT INTO counselors (FirstName, LastName, Email, Password, RoleID, IsBlocked) VALUES (?, ?, ?, ?, 2, 0)");
+                                if ($insC) {
+                                    $insC->bind_param("ssss", $adminUser['FirstName'], $adminUser['LastName'], $adminUser['Email'], $adminUser['Password']);
+                                    if ($insC->execute()) {
+                                        $linkedCounselorId = (int)$conn->insert_id;
+                                    }
+                                    $insC->close();
+                                }
+                            }
+                        }
+
+                        echo json_encode([
+                            "status" => "success",
+                            "role" => "guidance_counselor",
+                            "adminId" => (int)$adminUser['AdminID'],
+                            "roleId" => (int)($adminUser['RoleID'] ?? 3),
+                            "counselorId" => $linkedCounselorId ?? (int)$adminUser['AdminID'],
+                            "firstName" => $adminUser['FirstName'],
+                            "lastName" => $adminUser['LastName'],
+                            "isGuidanceHead" => true
+                        ]);
+                        exit();
+                    } else {
+                        $recordFailedAttempt($conn, $email, $ip_address);
+                        echo json_encode(["status" => "error", "message" => "Invalid credentials (password mismatch)"]);
+                        exit();
+                    }
+                }
+            }
+
             $recordFailedAttempt($conn, $email, $ip_address);
             echo json_encode(["status" => "error", "message" => "Invalid credentials (account not found)"]);
         }

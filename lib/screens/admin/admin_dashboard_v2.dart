@@ -47,9 +47,34 @@ class _AdminDashboardV2State extends State<AdminDashboardV2> {
         backgroundColor: AppTheme.primaryPurple,
         elevation: 0,
         actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 8.0),
+            child: ElevatedButton.icon(
+              onPressed: () {
+                context.go('/guidance-counselor/dashboard');
+              },
+              icon: const Icon(Icons.psychology, size: 18, color: AppTheme.primaryPurple),
+              label: const Text(
+                'Counselor Portal',
+                style: TextStyle(
+                  color: AppTheme.primaryPurple,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryYellow,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+            ),
+          ),
           Center(
             child: Padding(
-              padding: const EdgeInsets.only(right: 16.0),
+              padding: const EdgeInsets.only(right: 16.0, left: 4.0),
               child: Text(
                 'Welcome, $adminName',
                 style: const TextStyle(color: Colors.white70, fontSize: 14),

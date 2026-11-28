@@ -82,8 +82,9 @@ class SessionManager {
 
   bool get isStudent => role == 'student';
   bool get isPsychometrician => role == 'psychometrician';
-  bool get isCounselor => role == 'guidance_counselor';
-  bool get isAdmin => role == 'admin' || role == 'super_admin';
+  bool get isCounselor => role == 'guidance_counselor' || (adminId != null);
+  bool get isAdmin => role == 'admin' || role == 'super_admin' || (adminId != null);
+  bool get isGuidanceHead => adminId != null;
 
   void setStudent(Map<String, dynamic> data) {
     role                = 'student';
@@ -99,6 +100,10 @@ class SessionManager {
     counselorId          = data['counselorId'];
     counselorFirstName   = data['firstName'];
     counselorLastName    = data['lastName'];
+    if (data['adminId'] != null) {
+      adminId            = data['adminId'];
+      roleId             = data['roleId'] ?? 3;
+    }
     _saveToStorage();
   }
 
@@ -113,6 +118,7 @@ class SessionManager {
   void setAdmin(Map<String, dynamic> data) {
     role                = data['role']; // 'admin' or 'super_admin'
     adminId             = data['adminId'];
+    counselorId         = data['adminId']; // Dual-Role: Admin can act as Guidance Head / Counselor
     roleId              = (role == 'super_admin') ? 4 : 3;
     counselorFirstName  = data['firstName']; // Re-using counselor fields for display
     counselorLastName   = data['lastName'];

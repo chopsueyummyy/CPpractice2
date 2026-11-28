@@ -25,6 +25,56 @@ if (!$assessmentId || !in_array($action, $validActions) || !$counselorId) {
     exit();
 }
 
+// Dual-Role Support: Resolve CounselorID to satisfy foreign key constraints (even if an AdminID is passed)
+if (!function_exists('resolveCounselorId')) {
+    function resolveCounselorId($conn, $cId) {
+        if (empty($cId)) return 1;
+        $chk = $conn->prepare("SELECT CounselorID FROM counselors WHERE CounselorID = ?");
+        $chk->bind_param("i", $cId);
+        $chk->execute();
+        if ($chk->get_result()->num_rows > 0) {
+            $chk->close();
+            return (int)$cId;
+        }
+        $chk->close();
+
+        // Check if $cId is an AdminID
+        $adm = $conn->prepare("SELECT FirstName, LastName, Email, Password FROM admins WHERE AdminID = ?");
+        $adm->bind_param("i", $cId);
+        $adm->execute();
+        $admRow = $adm->get_result()->fetch_assoc();
+        $adm->close();
+
+        if ($admRow) {
+            $cByEmail = $conn->prepare("SELECT CounselorID FROM counselors WHERE Email = ?");
+            $cByEmail->bind_param("s", $admRow['Email']);
+            $cByEmail->execute();
+            $cEmailRow = $cByEmail->get_result()->fetch_assoc();
+            $cByEmail->close();
+
+            if ($cEmailRow) {
+                return (int)$cEmailRow['CounselorID'];
+            } else {
+                $ins = $conn->prepare("INSERT INTO counselors (FirstName, LastName, Email, Password, RoleID, IsBlocked) VALUES (?, ?, ?, ?, 2, 0)");
+                $ins->bind_param("ssss", $admRow['FirstName'], $admRow['LastName'], $admRow['Email'], $admRow['Password']);
+                if ($ins->execute()) {
+                    $newId = (int)$conn->insert_id;
+                    $ins->close();
+                    return $newId;
+                }
+                $ins->close();
+            }
+        }
+        
+        $fb = $conn->query("SELECT CounselorID FROM counselors ORDER BY CounselorID ASC LIMIT 1");
+        if ($fb && $fbRow = $fb->fetch_assoc()) {
+            return (int)$fbRow['CounselorID'];
+        }
+        return (int)$cId;
+    }
+}
+$counselorId = resolveCounselorId($conn, $counselorId);
+
 $isEndorsement = ($action === 'endorse');
 $reviewerRole = $isEndorsement ? 'psychometrician' : 'guidance_counselor';
 $isStudentVisible = $isEndorsement ? 0 : 1;

@@ -55,6 +55,23 @@ class CounselorSidebar extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                if (SessionManager().isGuidanceHead)
+                  Container(
+                    margin: const EdgeInsets.only(top: 4, bottom: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryYellow,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      'GUIDANCE HEAD (ADMIN)',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryPurple,
+                      ),
+                    ),
+                  ),
                 Text(
                   isPsych ? 'Testing & Psychometrics Suite' : 'Career Counseling & Facilitation Suite',
                   style: const TextStyle(
@@ -102,6 +119,35 @@ class CounselorSidebar extends StatelessWidget {
             route: '$prefix/ai-feedback',
             isSelected: currentRoute == '$prefix/ai-feedback',
           ),
+          if (SessionManager().isGuidanceHead) ...[
+            const Divider(),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryPurple.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.admin_panel_settings, color: AppTheme.primaryPurple, size: 20),
+              ),
+              title: const Text(
+                'Citadel Admin Panel',
+                style: TextStyle(
+                  color: AppTheme.primaryPurple,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: const Text(
+                'Switch to Administrator View',
+                style: TextStyle(fontSize: 11, color: Colors.black54),
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 13, color: AppTheme.primaryPurple),
+              onTap: () {
+                context.go('/admin/dashboard');
+              },
+            ),
+          ],
           const Divider(),
           
           // Logout
