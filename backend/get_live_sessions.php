@@ -10,6 +10,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit();
 
 require_once 'db_connect.php';
 
+// Ensure LastActiveAt column exists in live_sessions
+@$conn->query("ALTER TABLE live_sessions ADD COLUMN LastActiveAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+
 $result = $conn->query("
     SELECT
         ls.SessionID,
@@ -18,6 +21,7 @@ $result = $conn->query("
         ls.TotalQuestions,
         ls.Duration,
         ls.StartedAt,
+        COALESCE(ls.LastActiveAt, ls.StartedAt) as LastActiveAt,
         pi.FirstName,
         pi.LastName,
         pi.Strand,
@@ -27,8 +31,10 @@ $result = $conn->query("
     JOIN assessments a ON a.AssessmentID = ls.AssessmentID
     JOIN personal_information pi ON pi.PI_ID = ls.PI_ID
     JOIN students s ON s.StudentID = ls.StudentID
-    WHERE ls.IsActive = TRUE AND a.Status = 'in_progress'
-    ORDER BY ls.StartedAt DESC
+    WHERE ls.IsActive = TRUE 
+      AND a.Status = 'in_progress'
+      AND COALESCE(ls.LastActiveAt, ls.StartedAt) >= NOW() - INTERVAL 15 MINUTE
+    ORDER BY COALESCE(ls.LastActiveAt, ls.StartedAt) DESC
 ");
 
 $sessions = [];
@@ -44,7 +50,8 @@ while ($row = $result->fetch_assoc()) {
         "totalQuestions"  => (int)$row['TotalQuestions'],
         "progress"        => round($row['CurrentQuestion'] / $row['TotalQuestions'], 2),
         "duration"        => (int)$row['Duration'],
-        "startedAt"       => $row['StartedAt']
+        "startedAt"       => $row['StartedAt'],
+        "lastActiveAt"    => $row['LastActiveAt']
     ];
 }
 

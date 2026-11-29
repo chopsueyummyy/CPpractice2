@@ -73,7 +73,9 @@ try {
     if ($guardianResult && $guardianResult->num_rows > 0) {
         $existing = $guardianResult->fetch_assoc();
         if ($existing['Status'] === 'in_progress') {
-            echo json_encode(["status" => "resume", "assessmentId" => (int)$existing['AssessmentID']]);
+            $resumeId = (int)$existing['AssessmentID'];
+            @$conn->query("UPDATE live_sessions SET IsActive = TRUE, LastActiveAt = NOW() WHERE AssessmentID = $resumeId");
+            echo json_encode(["status" => "resume", "assessmentId" => $resumeId]);
             exit();
         } else {
             echo json_encode(["status" => "error", "message" => "You already have a completed or pending assessment."]);

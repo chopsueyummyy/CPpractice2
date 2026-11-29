@@ -20,6 +20,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
   final _session = SessionManager();
   String? _assessmentStatus; // null = no assessment, 'pending_review', 'approved', 'rejected'
   bool _isLoading = true;
+  bool _hasPromptedResume = false;
+  int _answeredQuestions = 0;
+  int _currentQuestion = 1;
+  int _totalQuestions = 77;
+  int _progressPercent = 0;
 
   @override
   void initState() {
@@ -38,7 +43,28 @@ class _StudentDashboardState extends State<StudentDashboard> {
           if (data['assessmentId'] != null) {
             _session.currentAssessmentId = int.tryParse(data['assessmentId'].toString());
           }
+          if (data['currentQuestion'] != null) {
+            _currentQuestion = int.tryParse(data['currentQuestion'].toString()) ?? 1;
+          }
+          if (data['answeredQuestions'] != null) {
+            _answeredQuestions = int.tryParse(data['answeredQuestions'].toString()) ?? 0;
+          }
+          if (data['totalQuestions'] != null) {
+            _totalQuestions = int.tryParse(data['totalQuestions'].toString()) ?? 77;
+          }
+          if (data['progressPercent'] != null) {
+            _progressPercent = int.tryParse(data['progressPercent'].toString()) ?? 0;
+          }
         });
+
+        if (_assessmentStatus == 'in_progress' && !_hasPromptedResume) {
+          _hasPromptedResume = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _showResumeOrRestartDialog(context);
+            }
+          });
+        }
       }
     } catch (_) {}
     setState(() => _isLoading = false);
@@ -381,7 +407,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                         onTap: _buttonEnabled
                                             ? () {
                                                 if (_assessmentStatus == 'in_progress') {
-                                                  context.go('/student/assessment');
+                                                  _showResumeOrRestartDialog(context);
                                                 } else {
                                                   _showDisclaimerDialog(context);
                                                 }
@@ -444,6 +470,237 @@ class _StudentDashboardState extends State<StudentDashboard> {
               ],
             ),
     );
+  }
+
+  void _showResumeOrRestartDialog(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryPurple.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.history_toggle_off_rounded,
+                  color: AppTheme.primaryPurple,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Incomplete Assessment',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 19,
+                        color: isDark ? Colors.white : AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Welcome back! You have an unfinished test.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        color: isDark ? Colors.white60 : AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Progress Summary Box
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF7F5FC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark ? Colors.white.withOpacity(0.1) : const Color(0xFFE6DEFA),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Your Progress',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white70 : AppTheme.textPrimary,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryPurple.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '$_progressPercent% Complete',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primaryPurple,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: _totalQuestions > 0 ? (_currentQuestion / _totalQuestions).clamp(0.0, 1.0) : 0,
+                          minHeight: 8,
+                          backgroundColor: isDark ? Colors.white12 : Colors.grey.shade200,
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryPurple),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Question $_currentQuestion of $_totalQuestions',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.white60 : Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Would you like to resume where you left off, or reset your progress and start over from the beginning?',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: isDark ? Colors.white70 : AppTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          actions: [
+            // Start Over Button
+            OutlinedButton.icon(
+              onPressed: () => _confirmRestartAssessment(dialogCtx),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Start Over'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.redAccent,
+                side: const BorderSide(color: Colors.redAccent),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            // Resume Assessment Button
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pop(dialogCtx);
+                context.go('/student/assessment');
+              },
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+              label: const Text('Resume Assessment'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                elevation: 3,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _confirmRestartAssessment(BuildContext parentDialogCtx) {
+    showDialog(
+      context: context,
+      builder: (confirmCtx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Start Over Assessment?'),
+          content: const Text(
+            'This will clear your previous answers and delete this session. You will be able to take the assessment again from question 1.\n\nAre you sure you want to proceed?',
+            style: TextStyle(fontSize: 13, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(confirmCtx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(confirmCtx);
+                Navigator.pop(parentDialogCtx);
+                await _handleRestartAssessment();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Yes, Start Over'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _handleRestartAssessment() async {
+    setState(() => _isLoading = true);
+    try {
+      final asmId = _session.currentAssessmentId;
+      if (asmId != null && asmId > 0) {
+        await ApiService.cancelAssessment(asmId);
+      }
+      _session.clearAssessmentStorage();
+      await _checkAssessmentStatus();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Previous session cleared. You may now start a fresh assessment.'),
+            backgroundColor: AppTheme.primaryPurple,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to reset assessment: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   void _showDisclaimerDialog(BuildContext context) {

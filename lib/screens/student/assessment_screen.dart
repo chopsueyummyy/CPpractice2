@@ -36,48 +36,98 @@ class _AssessmentScreenState extends State<AssessmentScreen> {
     _loadQuestions();
   }
 
-  void _restoreProgress() {
-    final storage = html.window.localStorage;
-    final savedRiasec = storage['riasec_answers_v2'];
-    final savedRse = storage['rse_answers_v2'];
-    final savedCdses = storage['cdses_answers_v2'];
-    final savedIndex = storage['currentIndex_v2'];
+  Future<void> _restoreProgress() async {
+    // 1. Try server-side saved progress first (Cross-device, survives logouts and clear cache)
+    bool restoredFromServer = false;
+    final asmId = _session.currentAssessmentId;
+    if (asmId != null && asmId > 0) {
+      try {
+        final serverData = await ApiService.getSavedProgress(asmId);
+        if (serverData['status'] == 'success' && serverData['savedProgress'] != null) {
+          final prog = serverData['savedProgress'];
+          if (mounted) {
+            setState(() {
+              if (prog['riasec'] != null) {
+                final Map<String, dynamic> rMap = Map<String, dynamic>.from(prog['riasec']);
+                rMap.forEach((k, v) => _riasecAnswers[int.parse(k.toString())] = int.parse(v.toString()));
+              }
+              if (prog['rse'] != null) {
+                final Map<String, dynamic> rseMap = Map<String, dynamic>.from(prog['rse']);
+                rseMap.forEach((k, v) => _rseAnswers[int.parse(k.toString())] = int.parse(v.toString()));
+              }
+              if (prog['cdses'] != null) {
+                final Map<String, dynamic> cdsesMap = Map<String, dynamic>.from(prog['cdses']);
+                cdsesMap.forEach((k, v) => _cdsesAnswers[int.parse(k.toString())] = int.parse(v.toString()));
+              }
+              if (prog['currentIndex'] != null) {
+                final parsedIdx = int.tryParse(prog['currentIndex'].toString()) ?? 0;
+                final maxIdx = _questions.isNotEmpty ? _questions.length - 1 : 1000;
+                _currentIndex = parsedIdx.clamp(0, maxIdx);
+              } else if (serverData['currentQuestion'] != null) {
+                final cq = int.tryParse(serverData['currentQuestion'].toString()) ?? 1;
+                final maxIdx = _questions.isNotEmpty ? _questions.length - 1 : 1000;
+                _currentIndex = (cq - 1).clamp(0, maxIdx);
+              }
+            });
+            restoredFromServer = true;
+            _saveProgress(); // Mirror to local storage
+          }
+        } else if (serverData['currentQuestion'] != null) {
+          final cq = int.tryParse(serverData['currentQuestion'].toString()) ?? 1;
+          if (cq > 1 && mounted) {
+            setState(() {
+              final maxIdx = _questions.isNotEmpty ? _questions.length - 1 : 1000;
+              _currentIndex = (cq - 1).clamp(0, maxIdx);
+            });
+          }
+        }
+      } catch (_) {}
+    }
 
-    if (savedRiasec != null) {
-      try {
-        final Map<String, dynamic> decoded = jsonDecode(savedRiasec);
-        setState(() {
-          decoded.forEach((key, value) {
-            _riasecAnswers[int.parse(key)] = value;
-          });
-        });
-      } catch (_) {}
-    }
-    if (savedRse != null) {
-      try {
-        final Map<String, dynamic> decoded = jsonDecode(savedRse);
-        setState(() {
-          decoded.forEach((key, value) {
-            _rseAnswers[int.parse(key)] = value;
-          });
-        });
-      } catch (_) {}
-    }
-    if (savedCdses != null) {
-      try {
-        final Map<String, dynamic> decoded = jsonDecode(savedCdses);
-        setState(() {
-          decoded.forEach((key, value) {
-            _cdsesAnswers[int.parse(key)] = value;
-          });
-        });
-      } catch (_) {}
-    }
+    // 2. Fallback to localStorage if server progress was not found or failed
+    if (!restoredFromServer) {
+      final storage = html.window.localStorage;
+      final savedRiasec = storage['riasec_answers_v2'];
+      final savedRse = storage['rse_answers_v2'];
+      final savedCdses = storage['cdses_answers_v2'];
+      final savedIndex = storage['currentIndex_v2'];
 
-    if (savedIndex != null) {
-      setState(() {
-        _currentIndex = int.tryParse(savedIndex) ?? 0;
-      });
+      if (savedRiasec != null) {
+        try {
+          final Map<String, dynamic> decoded = jsonDecode(savedRiasec);
+          setState(() {
+            decoded.forEach((key, value) {
+              _riasecAnswers[int.parse(key)] = value;
+            });
+          });
+        } catch (_) {}
+      }
+      if (savedRse != null) {
+        try {
+          final Map<String, dynamic> decoded = jsonDecode(savedRse);
+          setState(() {
+            decoded.forEach((key, value) {
+              _rseAnswers[int.parse(key)] = value;
+            });
+          });
+        } catch (_) {}
+      }
+      if (savedCdses != null) {
+        try {
+          final Map<String, dynamic> decoded = jsonDecode(savedCdses);
+          setState(() {
+            decoded.forEach((key, value) {
+              _cdsesAnswers[int.parse(key)] = value;
+            });
+          });
+        } catch (_) {}
+      }
+
+      if (savedIndex != null) {
+        setState(() {
+          _currentIndex = int.tryParse(savedIndex) ?? 0;
+        });
+      }
     }
   }
 
@@ -148,7 +198,7 @@ class _AssessmentScreenState extends State<AssessmentScreen> {
           _questions = loadedQuestions;
           _isLoading = false;
         });
-        _restoreProgress();
+        await _restoreProgress();
       }
     } catch (e) {
       setState(() => _isLoading = false);
@@ -163,10 +213,24 @@ class _AssessmentScreenState extends State<AssessmentScreen> {
   Future<void> _updateLiveSession() async {
     if (_session.currentAssessmentId == null) return;
     final duration = DateTime.now().difference(_startTime!).inSeconds;
+
+    final Map<String, int> encRiasec = {};
+    _riasecAnswers.forEach((k, v) => encRiasec[k.toString()] = v);
+    final Map<String, int> encRse = {};
+    _rseAnswers.forEach((k, v) => encRse[k.toString()] = v);
+    final Map<String, int> encCdses = {};
+    _cdsesAnswers.forEach((k, v) => encCdses[k.toString()] = v);
+
     await ApiService.updateLiveSession(
       _session.currentAssessmentId!,
       _currentIndex + 1,
       duration,
+      savedProgress: {
+        'currentIndex': _currentIndex,
+        'riasec': encRiasec,
+        'rse': encRse,
+        'cdses': encCdses,
+      },
     );
   }
 

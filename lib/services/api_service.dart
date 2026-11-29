@@ -69,16 +69,34 @@ class ApiService {
   }
 
   static Future<void> updateLiveSession(
-      int assessmentId, int currentQuestion, int duration) async {
-    await http.post(
-      Uri.parse('$baseUrl/update_live_session.php'),
-      headers: _headers,
-      body: jsonEncode({
+      int assessmentId, int currentQuestion, int duration, {Map<String, dynamic>? savedProgress}) async {
+    try {
+      final payload = <String, dynamic>{
         'assessmentId': assessmentId,
         'currentQuestion': currentQuestion,
         'duration': duration,
-      }),
-    );
+      };
+      if (savedProgress != null) {
+        payload['savedProgress'] = savedProgress;
+      }
+      await http.post(
+        Uri.parse('$baseUrl/update_live_session.php'),
+        headers: _headers,
+        body: jsonEncode(payload),
+      );
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>> getSavedProgress(int assessmentId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/get_saved_progress.php?assessmentId=$assessmentId'),
+        headers: _headers,
+      );
+      return jsonDecode(response.body);
+    } catch (_) {
+      return {'status': 'error'};
+    }
   }
 
   static Future<Map<String, dynamic>> submitAssessment({

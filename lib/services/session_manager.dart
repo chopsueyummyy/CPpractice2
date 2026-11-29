@@ -143,6 +143,16 @@ class SessionManager {
     _saveToStorage();
   }
 
+  void clearAssessmentStorage() {
+    final storage = html.window.localStorage;
+    storage.remove('riasec_answers_v2');
+    storage.remove('rse_answers_v2');
+    storage.remove('cdses_answers_v2');
+    storage.remove('mbi_answers_v2');
+    storage.remove('currentIndex_v2');
+    clearAssessmentFlow();
+  }
+
   void logout() {
     final storage = html.window.localStorage;
     storage.clear(); // Wipe everything

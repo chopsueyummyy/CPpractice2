@@ -26,6 +26,8 @@ if ($assessmentId > 0) {
         $stmt2->execute();
         $stmt2->close();
     }
+    @$conn->query("DELETE FROM rse_answers WHERE AssessmentID = $assessmentId");
+    @$conn->query("DELETE FROM cdses_answers WHERE AssessmentID = $assessmentId");
     $stmt3 = $conn->prepare("DELETE FROM assessments WHERE AssessmentID = ?");
     if ($stmt3) {
         $stmt3->bind_param("i", $assessmentId);

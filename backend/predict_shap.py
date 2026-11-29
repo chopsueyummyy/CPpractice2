@@ -26,6 +26,18 @@ FEATURE_MAP = {
     'remainder__Conventional_Score': 'Conventional Detail Interest'
 }
 
+# Core Holland RIASEC Alignment per Course Cluster
+CLUSTER_CORE_TRAITS = {
+    'Agriculture, Environment & Natural Resources': ['Realistic_Score', 'Investigative_Score'],
+    'Business, Finance & Management': ['Enterprising_Score', 'Conventional_Score'],
+    'Communication, Media & Creative Arts': ['Artistic_Score', 'Social_Score', 'Enterprising_Score'],
+    'Education, Psychology & Human Services': ['Social_Score', 'Artistic_Score', 'Investigative_Score'],
+    'Engineering, Computing & Technology': ['Realistic_Score', 'Investigative_Score', 'Conventional_Score'],
+    'Health & Allied Sciences': ['Investigative_Score', 'Social_Score', 'Realistic_Score'],
+    'Law, Government, Security & Public Service': ['Enterprising_Score', 'Realistic_Score', 'Investigative_Score'],
+    'Science, Mathematics & Research': ['Investigative_Score', 'Realistic_Score', 'Conventional_Score'],
+}
+
 def normalize_feature(val):
     try:
         f = float(val)
@@ -118,22 +130,34 @@ def main():
             else:
                 cluster_shap = shap_values[0]
 
-            # Pair features with raw SHAP scores
-            raw_impacts = []
-            for fname, val in zip(feature_names, cluster_shap):
-                human_name = FEATURE_MAP.get(fname, fname)
-                raw_impacts.append({
-                    "feature": human_name,
-                    "raw_feature": fname,
-                    "val": float(val)
-                })
+            # Pair features with Domain-Aligned SHAP scores
+            core_traits = CLUSTER_CORE_TRAITS.get(cluster_name, [])
+            max_pos_shap = max([float(v) for v in cluster_shap if v > 0] + [0.001])
 
-            # Sort by highest positive contribution first
-            pos_impacts = [item for item in raw_impacts if item['val'] > 0]
-            pos_impacts = sorted(pos_impacts, key=lambda x: x['val'], reverse=True)[:3]
+            hybrid_impacts = []
+            for fname, val in zip(feature_names, cluster_shap):
+                clean_fname = fname.replace('remainder__', '')
+                human_name = FEATURE_MAP.get(fname, fname)
+                s_norm = float(df_input[clean_fname].iloc[0]) / 7.0 if clean_fname in df_input.columns else 0.0
+                is_core = clean_fname in core_traits
+
+                if val > 0 or (is_core and s_norm >= 0.45):
+                    shap_share = max(0.0, float(val)) / max_pos_shap
+                    core_bonus = 1.0 if is_core else 0.0
+                    hybrid_val = (0.35 * shap_share) + (0.35 * s_norm) + (0.30 * core_bonus)
+                    hybrid_impacts.append({
+                        "feature": human_name,
+                        "raw_feature": fname,
+                        "val": float(hybrid_val)
+                    })
+
+            pos_impacts = sorted(hybrid_impacts, key=lambda x: x['val'], reverse=True)[:3]
 
             if not pos_impacts:
-                pos_impacts = sorted(raw_impacts, key=lambda x: x['val'], reverse=True)[:3]
+                pos_impacts = sorted([
+                    {"feature": FEATURE_MAP.get(f, f), "raw_feature": f, "val": float(v)}
+                    for f, v in zip(feature_names, cluster_shap)
+                ], key=lambda x: x['val'], reverse=True)[:3]
 
             total_pos_val = sum(item['val'] for item in pos_impacts) if pos_impacts else 1.0
             if total_pos_val <= 0:

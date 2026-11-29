@@ -16,9 +16,19 @@ if (empty($studentId)) {
     exit();
 }
 
+// Ensure SavedProgress column exists
+@$conn->query("ALTER TABLE live_sessions ADD COLUMN SavedProgress LONGTEXT NULL");
+
 $stmt = $conn->prepare("
-    SELECT a.AssessmentID, a.Status
+    SELECT 
+        a.AssessmentID, 
+        a.Status,
+        COALESCE(ls.CurrentQuestion, 1) as CurrentQuestion,
+        COALESCE(ls.TotalQuestions, 77) as TotalQuestions,
+        ls.SavedProgress,
+        (SELECT COUNT(DISTINCT QuestionID) FROM assessment_answers WHERE AssessmentID = a.AssessmentID) as AnsweredCount
     FROM assessments a
+    LEFT JOIN live_sessions ls ON ls.AssessmentID = a.AssessmentID
     WHERE a.StudentID = ?
     ORDER BY a.StartedAt DESC
     LIMIT 1
@@ -37,11 +47,22 @@ if (!$row) {
     } elseif ($status === 'pending_psychometrician' || $status === 'pending_counselor') {
         $status = 'pending_review';
     }
+
+    $currentQ = (int)($row['CurrentQuestion'] ?? 1);
+    if ($currentQ <= 0) $currentQ = 1;
+    $total = (int)($row['TotalQuestions'] ?? 77);
+    if ($total <= 0) $total = 77;
+    $progressPercent = min(100, (int)round(($currentQ / $total) * 100));
+
     echo json_encode([
-        "status"           => "success",
-        "assessmentStatus" => $status,
-        "rawStatus"        => $rawStatus,
-        "assessmentId"     => (int)$row['AssessmentID']
+        "status"            => "success",
+        "assessmentStatus"  => $status,
+        "rawStatus"         => $rawStatus,
+        "assessmentId"      => (int)$row['AssessmentID'],
+        "currentQuestion"   => $currentQ,
+        "answeredQuestions" => max(0, $currentQ - 1),
+        "totalQuestions"    => $total,
+        "progressPercent"   => $progressPercent
     ]);
 }
 $conn->close();

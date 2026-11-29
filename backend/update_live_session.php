@@ -20,11 +20,30 @@ if (empty($assessmentId)) {
     exit();
 }
 
-$stmt = $conn->prepare("
-    UPDATE live_sessions SET CurrentQuestion = ?, Duration = ?, TotalQuestions = 77
-    WHERE AssessmentID = ? AND IsActive = TRUE
-");
-$stmt->bind_param("iii", $currentQuestion, $duration, $assessmentId);
+// Ensure LastActiveAt and SavedProgress columns exist
+@$conn->query("ALTER TABLE live_sessions ADD COLUMN LastActiveAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+@$conn->query("ALTER TABLE live_sessions ADD COLUMN SavedProgress LONGTEXT NULL");
+
+$savedProgress = null;
+if (isset($data['savedProgress'])) {
+    $savedProgress = is_string($data['savedProgress']) ? $data['savedProgress'] : json_encode($data['savedProgress']);
+}
+
+if ($savedProgress !== null) {
+    $stmt = $conn->prepare("
+        UPDATE live_sessions 
+        SET CurrentQuestion = ?, Duration = ?, TotalQuestions = 77, LastActiveAt = NOW(), IsActive = TRUE, SavedProgress = ?
+        WHERE AssessmentID = ?
+    ");
+    $stmt->bind_param("iisi", $currentQuestion, $duration, $savedProgress, $assessmentId);
+} else {
+    $stmt = $conn->prepare("
+        UPDATE live_sessions 
+        SET CurrentQuestion = ?, Duration = ?, TotalQuestions = 77, LastActiveAt = NOW(), IsActive = TRUE
+        WHERE AssessmentID = ?
+    ");
+    $stmt->bind_param("iii", $currentQuestion, $duration, $assessmentId);
+}
 $stmt->execute();
 
 echo json_encode(["status" => "success"]);
