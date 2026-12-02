@@ -21,7 +21,7 @@ $dateTo       = $_GET['dateTo']       ?? '';
 $search       = $_GET['search']       ?? '';
 $role         = strtolower($_GET['role'] ?? 'all');
 
-$where = ["1=1"];
+$where = ["a.Status != 'in_progress'"];
 $params = [];
 $types  = "";
 

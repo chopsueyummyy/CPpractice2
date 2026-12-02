@@ -1050,8 +1050,6 @@ class _ActivityTrendCardState extends State<ActivityTrendCard> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     legend(_submittedColor, 'Submitted', totalSub),
-                    const SizedBox(width: 16),
-                    legend(_releasedColor, 'Released', totalRel),
                   ],
                 ),
               ],
@@ -1122,17 +1120,6 @@ class _ActivityTrendCardState extends State<ActivityTrendCard> {
                                     Text('${_val(m, 'submitted')} submitted',
                                         style: const TextStyle(fontSize: 12)),
                                   ]),
-                                  const SizedBox(height: 3),
-                                  Row(mainAxisSize: MainAxisSize.min, children: [
-                                    Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: const BoxDecoration(
-                                            color: _releasedColor, shape: BoxShape.circle)),
-                                    const SizedBox(width: 6),
-                                    Text('${_val(m, 'released')} released',
-                                        style: const TextStyle(fontSize: 12)),
-                                  ]),
                                 ],
                               ),
                             ),
@@ -1180,11 +1167,11 @@ class _ActivityTrendCardState extends State<ActivityTrendCard> {
                       );
                     }),
             ),
-            if (totalSub == 0 && totalRel == 0 && trend.isNotEmpty)
+            if (totalSub == 0 && trend.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'No assessments were submitted or released in this period.',
+                  'No assessments were submitted in this period.',
                   style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                 ),
               ),
@@ -1226,7 +1213,7 @@ class _TrendPainter extends CustomPainter {
     final plotW = size.width - left - right;
     final plotH = size.height - top - bottom;
 
-    final maxData = [...submitted, ...released].fold<int>(0, math.max);
+    final maxData = submitted.fold<int>(0, math.max);
     final maxY = math.max(4, ((maxData + 3) ~/ 4) * 4);
 
     double xAt(int i) => n == 1 ? left + plotW / 2 : left + i * plotW / (n - 1);
@@ -1329,7 +1316,6 @@ class _TrendPainter extends CustomPainter {
       }
     }
 
-    series(released, releasedColor);
     series(submitted, submittedColor, fill: true);
   }
 

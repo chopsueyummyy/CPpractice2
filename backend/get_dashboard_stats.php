@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 error_reporting(0);
 ini_set('display_errors', 0);
 header("Content-Type: application/json");
@@ -59,13 +59,15 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
 
     $approvalRate = $total > 0 ? round(($approved / $total) * 100, 1) : 0;
 
+    $submittedStatusFilter = "a.Status IN ('pending_psychometrician', 'pending_counselor', 'pending_review', 'approved')";
+
     // 1. Strand distribution (normalized and aggregated)
     $strandAgg = [];
     $res = $conn->query("
         SELECT pi.Strand, COUNT(*) as count 
         FROM assessments a
         JOIN personal_information pi ON pi.PI_ID = a.PI_ID
-        WHERE a.Status = 'approved' AND $dateCondition
+        WHERE $submittedStatusFilter AND $dateCondition
         GROUP BY pi.Strand
     ");
     while ($row = $res->fetch_assoc()) {
@@ -107,7 +109,7 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
         SELECT ar.PrimaryType, COUNT(*) as count 
         FROM assessments a
         JOIN assessment_results ar ON ar.AssessmentID = a.AssessmentID
-        WHERE a.Status = 'approved' AND $dateCondition
+        WHERE $submittedStatusFilter AND $dateCondition
         GROUP BY ar.PrimaryType
     ");
     while ($row = $res->fetch_assoc()) {
@@ -125,7 +127,7 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
         SELECT r.Level, COUNT(*) as count 
         FROM assessments a
         JOIN rse_results r ON r.AssessmentID = a.AssessmentID
-        WHERE a.Status = 'approved' AND $dateCondition
+        WHERE $submittedStatusFilter AND $dateCondition
         GROUP BY r.Level
     ");
     while ($row = $res->fetch_assoc()) {
@@ -143,7 +145,7 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
         SELECT c.SelfEfficacyLevel, COUNT(*) as count 
         FROM assessments a
         JOIN cdses_results c ON c.AssessmentID = a.AssessmentID
-        WHERE a.Status = 'approved' AND $dateCondition
+        WHERE $submittedStatusFilter AND $dateCondition
         GROUP BY c.SelfEfficacyLevel
     ");
     while ($row = $res->fetch_assoc()) {
@@ -337,6 +339,42 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
     }
     $activeStrandsCount = count($strandStats);
 
+    // 5. Top Recommended Course Clusters (from Primary #1 recommendation in ClusterRecommendations)
+    $clusterCounts = [];
+    $clusterCourses = [];
+    $totalClustered = 0;
+    $resClusters = $conn->query("
+        SELECT ar.ClusterRecommendations
+        FROM assessments a
+        JOIN assessment_results ar ON ar.AssessmentID = a.AssessmentID
+        WHERE $submittedStatusFilter AND $dateCondition AND ar.ClusterRecommendations IS NOT NULL
+    ");
+    if ($resClusters) {
+        while ($cRow = $resClusters->fetch_assoc()) {
+            $recs = json_decode($cRow['ClusterRecommendations'], true);
+            if (is_array($recs) && !empty($recs) && !empty($recs[0]['cluster_name'])) {
+                $cName = trim($recs[0]['cluster_name']);
+                $clusterCounts[$cName] = ($clusterCounts[$cName] ?? 0) + 1;
+                $totalClustered++;
+                if (!isset($clusterCourses[$cName]) && !empty($recs[0]['explore_courses']) && is_array($recs[0]['explore_courses'])) {
+                    $clusterCourses[$cName] = array_slice($recs[0]['explore_courses'], 0, 3);
+                }
+            }
+        }
+    }
+    arsort($clusterCounts);
+    $topClusters = [];
+    $cRank = 1;
+    foreach ($clusterCounts as $cName => $cCount) {
+        $topClusters[] = [
+            "rank"    => $cRank++,
+            "name"    => $cName,
+            "count"   => $cCount,
+            "pct"     => $totalClustered > 0 ? round($cCount / $totalClustered, 3) : 0.0,
+            "courses" => $clusterCourses[$cName] ?? []
+        ];
+    }
+
     return [
         "status"                      => "success",
         "pendingCount"                => (int)$pending,
@@ -348,7 +386,7 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
         "assessmentsToday"            => (int)$assessmentsToday,
         "feedbackGiven"               => (int)$feedbackGiven,
         "approvalRate"                => $approvalRate,
-        "inProgress"                  => (int)$conn->query("SELECT COUNT(*) as count FROM live_sessions ls JOIN assessments a ON a.AssessmentID = ls.AssessmentID WHERE ls.IsActive = TRUE AND a.Status = 'in_progress'")->fetch_assoc()['count'],
+        "inProgress"                  => (int)$conn->query("SELECT COUNT(*) as count FROM live_sessions ls JOIN assessments a ON a.AssessmentID = ls.AssessmentID WHERE ls.IsActive = TRUE AND a.Status = 'in_progress' AND COALESCE(ls.LastActiveAt, ls.StartedAt) >= NOW() - INTERVAL 15 MINUTE")->fetch_assoc()['count'],
         "strandStats"                 => $strandStats,
         "gradeStats"                  => $gradeStats,
         "genderStats"                 => $genderStats,
@@ -358,6 +396,7 @@ $response = CacheService::remember("dashboard_stats_" . $filter, 60, function() 
         "riasecStats"                 => $riasecStats,
         "rseStats"                    => $rseStats,
         "cdsesStats"                  => $cdsesStats,
+        "topClusters"                 => $topClusters,
         "recentActivity"              => $recentActivity,
         "activityTrend"               => $activityTrend,
         "trendMode"                   => $trendMode

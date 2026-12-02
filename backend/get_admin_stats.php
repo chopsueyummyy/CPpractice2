@@ -22,8 +22,15 @@ $stats['completed_assessments'] = (int)$conn->query("SELECT COUNT(*) FROM assess
 // 4. Total Results Generated
 $stats['total_results'] = (int)$conn->query("SELECT COUNT(*) FROM assessment_results")->fetch_row()[0];
 
-// 5. Currently active sessions
-$stats['active_sessions'] = (int)$conn->query("SELECT COUNT(*) FROM live_sessions WHERE IsActive = TRUE")->fetch_row()[0];
+// 5. Currently active sessions (within 15-minute heartbeat window)
+@$conn->query("ALTER TABLE live_sessions ADD COLUMN LastActiveAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+$stats['active_sessions'] = (int)$conn->query("
+    SELECT COUNT(*) FROM live_sessions ls
+    JOIN assessments a ON a.AssessmentID = ls.AssessmentID
+    WHERE ls.IsActive = TRUE
+      AND a.Status = 'in_progress'
+      AND COALESCE(ls.LastActiveAt, ls.StartedAt) >= NOW() - INTERVAL 15 MINUTE
+")->fetch_row()[0];
 
 echo json_encode(["status" => "success", "data" => $stats]);
 

@@ -1583,12 +1583,16 @@ class _CounselorDashboardState extends State<CounselorDashboard> {
   // Top Recommended Course Clusters Leaderboard Widget
   Widget _buildTopClustersCard() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final topClusters = [
-      {'rank': 1, 'name': 'Technology & Engineering Cluster', 'count': 4, 'pct': 0.60},
-      {'rank': 2, 'name': 'Business & Accountancy Cluster', 'count': 2, 'pct': 0.30},
-      {'rank': 3, 'name': 'Humanities & Social Sciences Cluster', 'count': 1, 'pct': 0.15},
-    ];
+    final rawClusters = (_stats['topClusters'] as List?) ?? [];
+    final topClusters = rawClusters.take(3).map((e) {
+      final m = Map<String, dynamic>.from(e as Map);
+      return {
+        'rank': int.tryParse(m['rank']?.toString() ?? '1') ?? 1,
+        'name': m['name']?.toString() ?? 'Unknown Cluster',
+        'count': int.tryParse(m['count']?.toString() ?? '0') ?? 0,
+        'pct': (m['pct'] as num?)?.toDouble() ?? 0.0,
+      };
+    }).toList();
 
     return Card(
       elevation: 0,
@@ -1633,7 +1637,18 @@ class _CounselorDashboardState extends State<CounselorDashboard> {
               ],
             ),
             const SizedBox(height: 16),
-            ...topClusters.map((item) {
+            if (topClusters.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Center(
+                  child: Text(
+                    'No course cluster data for this period yet.',
+                    style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                  ),
+                ),
+              )
+            else
+              ...topClusters.map((item) {
               final rank = item['rank'] as int;
               final name = item['name'].toString();
               final count = item['count'] as int;
@@ -2007,6 +2022,7 @@ class _CounselorDashboardState extends State<CounselorDashboard> {
   }
 
   void _showTopClustersDialog() {
+    final rawClusters = (_stats['topClusters'] as List?) ?? [];
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -2019,39 +2035,50 @@ class _CounselorDashboardState extends State<CounselorDashboard> {
           ],
         ),
         content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: AppTheme.clusterColor('Technology & Engineering Cluster'),
-                  child: const Text('1', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+          width: 480,
+          child: rawClusters.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text('No course cluster recommendations recorded for this period yet.'),
+                )
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 420),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: rawClusters.map((e) {
+                        final m = Map<String, dynamic>.from(e as Map);
+                        final rank = int.tryParse(m['rank']?.toString() ?? '1') ?? 1;
+                        final name = m['name']?.toString() ?? 'Unknown Cluster';
+                        final count = int.tryParse(m['count']?.toString() ?? '0') ?? 0;
+                        final coursesList = (m['courses'] as List?)?.map((c) => c.toString()).toList() ?? [];
+                        final coursesText = coursesList.isNotEmpty ? coursesList.join(', ') : 'Based on student assessment matches';
+                        final color = AppTheme.clusterColor(name);
+
+                        return ListTile(
+                          leading: CircleAvatar(
+                            radius: 14,
+                            backgroundColor: color,
+                            child: Text('$rank', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                          ),
+                          title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          subtitle: Text(coursesText, style: const TextStyle(fontSize: 12)),
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: color.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '$count student(s)',
+                              style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
                 ),
-                title: const Text('Technology & Engineering Cluster', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                subtitle: const Text('BS CS, BS IT, BS Mechanical Engg'),
-              ),
-              ListTile(
-                leading: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: AppTheme.clusterColor('Business & Accountancy Cluster'),
-                  child: const Text('2', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
-                title: const Text('Business & Accountancy Cluster', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                subtitle: const Text('BS Accountancy, BSBA Marketing'),
-              ),
-              ListTile(
-                leading: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: AppTheme.clusterColor('Humanities & Social Sciences Cluster'),
-                  child: const Text('3', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
-                title: const Text('Humanities & Social Sciences Cluster', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                subtitle: const Text('BA Psychology, BS Criminology'),
-              ),
-            ],
-          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
